@@ -6,7 +6,7 @@
 - Kademeli ipucu: harf sayısı, ilk harf, tablodaki yer
 - İpucuyla bulunan kelimeler tekrar listesine girer ve sonraki bulmacalarda yeniden çıkar
 - Telefona "ana ekrana ekle" ile uygulama gibi yüklenir, internetsiz çalışır
-- Test kullanıcıları için kopyalanabilir, isimsiz kullanım raporu
+- Test kullanıcıları için isimsiz kullanım raporu: Google E-Tablolar'a otomatik gönderim (kapatılabilir) ve kopyalanabilir rapor. Kurulum: `KURULUM.md`
 
 ## Dosyalar
 

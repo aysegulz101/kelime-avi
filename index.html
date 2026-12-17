@@ -113,6 +113,8 @@ textarea{width:100%;font:14px/1.5 Inter,sans-serif;color:var(--ink);background:l
 #inst .row{max-width:1180px;margin:6px auto 0}
 #inst .go{background:#10162f;color:#fff}
 #inst .ghost{border-color:rgb(16 22 47/.3);color:#10162f}
+.opt{display:flex;gap:10px;align-items:center;margin-top:16px;font-size:15px;min-height:44px;cursor:pointer}
+.opt input{width:22px;height:22px;accent-color:var(--pen);flex:none}
 .cpm{align-self:center;font-size:14px;color:var(--soft)}
 </style>
 </head>
@@ -157,13 +159,15 @@ textarea{width:100%;font:14px/1.5 Inter,sans-serif;color:var(--ink);background:l
   </div>
   <div class="card" id="test">
     <h2>Test raporum</h2>
-    <p class="sub">Bu prototipi deniyorsan: birkaç gün, canın istedikçe oyna. Sonra raporunu kopyalayıp seni davet eden kişiye gönder. Rapor yalnızca oyun sayılarını içerir; adın ya da kişisel bilgin yoktur.</p>
+    <p class="sub">Bu prototipi deniyorsan: birkaç gün, canın istedikçe oyna. Oyun istatistiklerin isimsiz olarak test amacıyla kaydedilir: rastgele bir kod, seçtiğin grup ve oyun sayıları. Adın, telefon numaran ya da e-postan gönderilmez. İstersen aşağıdan gönderimi kapatabilir, raporu elle kopyalayıp gönderebilirsin.</p>
     <p class="q">Seni en iyi hangisi anlatır?</p>
     <div class="grp" id="grp" role="group" aria-label="Katılımcı grubu"></div>
     <div class="stats" id="st"></div>
     <textarea id="rep" readonly rows="11" aria-label="Test raporu"></textarea>
     <div class="row"><button class="go" id="cp">Raporu kopyala</button><span id="cpm" class="cpm" role="status"></span></div>
-    <p class="note">Prototip: kelimeler ve örnek cümleler deneme amaçlı hazırlandı. İlerleme ve rapor yalnızca bu tarayıcıda saklanır, hiçbir yere otomatik gönderilmez.</p>
+    <label class="opt" for="optin"><input type="checkbox" id="optin"> <span>İsimsiz oyun istatistiklerimi teste katkı için otomatik gönder</span></label>
+    <p class="note" id="sendnote"></p>
+    <p class="note">Prototip: kelimeler ve örnek cümleler deneme amaçlı hazırlandı.</p>
   </div>
 </footer>
 <script src="words.js"></script>
@@ -183,8 +187,29 @@ const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth
 const day=()=>store.days[today()]||(store.days[today()]={p:0,w:0,h:0,t:0});
 if(!store.tester)store.tester={id:'T-'+(1000+Math.random()*9000|0),grp:''};
 const GRP=['Sınava hazırlanıyorum','Keyif için bulmaca çözüyorum','Çocuğum ya da öğrencim için bakıyorum','İngilizcemi geliştirmek istiyorum'];
+const SHEET_URL='';
+store.q=store.q||[];if(store.optout==null)store.optout=false;
+let flushing=false;
+const clock=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const totals=()=>({oynanan_gun:Object.keys(store.days).length,toplam_bulmaca:store.solved});
+async function flush(){
+  if(!SHEET_URL||store.optout||flushing||!store.q.length||navigator.onLine===false)return;
+  flushing=true;
+  while(store.q.length){
+    try{await fetch(SHEET_URL,{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(store.q[0])})}catch(e){break}
+    store.q.shift();save();
+  }
+  flushing=false;if(S)report();
+}
+function send(row){
+  if(!SHEET_URL||store.optout)return;
+  store.q.push({...row,kod:store.tester.id,grup:store.tester.grp,tarih:today(),saat:clock(),surum:1,...totals()});
+  if(store.q.length>200)store.q.splice(0,store.q.length-200);
+  save();flush();
+}
+addEventListener('online',flush);
 let lastAct=0;
-const act=()=>{const n=Date.now();if(lastAct&&n-lastAct<90000){day().t+=Math.round((n-lastAct)/1000);save()}lastAct=n};
+const act=()=>{const n=Date.now();if(lastAct&&n-lastAct<90000){const d=(n-lastAct)/1000;day().t+=d;if(S)S.sec=(S.sec||0)+d;save()}lastAct=n};
 const save=()=>{try{localStorage.setItem('kelimeavi.v1',JSON.stringify(store))}catch(e){}};
 let S=null,start=null,cur=null,pend=null,moved=false,drag=false;
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -261,6 +286,8 @@ function review(){
 function report(){
   const T=store.tester,ds=Object.keys(store.days).sort(),sum=k=>ds.reduce((a,d)=>a+store.days[d][k],0);
   const fmt=d=>d.slice(8)+'.'+d.slice(5,7),mins=Math.round(sum('t')/60),rv=Object.keys(store.review).length;
+  $('optin').checked=!store.optout;
+  $('sendnote').textContent=!SHEET_URL?'Otomatik gönderim henüz kurulmadı. Şimdilik raporu kopyalayıp gönderebilirsin.':store.optout?'Gönderim kapalı. Raporu kopyalayıp elle gönderebilirsin.':(store.q.length?store.q.length+' kayıt internet bağlantısı bekliyor.':'Gönderim açık. Bulmaca bitirdikçe istatistiklerin kaydedilir.');
   $('grp').innerHTML=GRP.map((g,i)=>`<button id="grp-${i}" data-g="${i}" aria-pressed="${T.grp===g}">${g}</button>`).join('');
   const st=[[ds.length,'oynanan gün'],[sum('p'),'biten bulmaca'],[sum('w'),'bulunan kelime'],[sum('h'),'kullanılan ipucu'],[store.learned,'tekrarla öğrenilen'],[mins,'dakika']];
   $('st').innerHTML=st.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('');
@@ -288,9 +315,10 @@ function check(a,b){
   const w=S.words.find(w=>!w.found&&(w.w===t||w.w===rt));
   if(!w)return;
   w.found=true;S.last=S.words.indexOf(w);S.score+=Math.max(20,100-w.h*25);
-  if(w.h>0)store.review[w.w]=LV[S.li].id;else if(store.review[w.w]){delete store.review[w.w];store.learned++}
+  if(w.h>0)store.review[w.w]=LV[S.li].id;else if(store.review[w.w]){delete store.review[w.w];store.learned++;S.learned=(S.learned||0)+1}
   store.seen[w.w]=1;const D=day();D.w++;
-  if(S.words.every(x=>x.found)){store.solved++;D.p++;const k=LV[S.li].id;store.lvp[k]=(store.lvp[k]||0)+1}
+  if(S.words.every(x=>x.found)){store.solved++;D.p++;const k=LV[S.li].id;store.lvp[k]=(store.lvp[k]||0)+1;
+    send({tur:'bulmaca',seviye:LV[S.li].name.split(' · ')[1],bulmaca_no:S.no,kelime:S.words.length,ipucu:S.words.reduce((a,x)=>a+x.h,0),ogrenilen:S.learned||0,sure_sn:Math.round(S.sec||0)})}
   save();say(w.w);render();
 }
 function say(t){try{const u=new SpeechSynthesisUtterance(t.toLowerCase());u.lang='en-US';u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
@@ -314,7 +342,8 @@ const onClue=e=>{
     clues();}
 };
 $('cl').addEventListener('click',onClue);$('last').addEventListener('click',onClue);$('next3').addEventListener('click',()=>newGame(S.li));$('chips').addEventListener('click',onClue);
-$('grp').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){store.tester.grp=GRP[+b.dataset.g];save();report()}});
+$('optin').addEventListener('change',e=>{store.optout=!e.target.checked;save();report();flush()});
+$('grp').addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(b){store.tester.grp=GRP[+b.dataset.g];save();report();send({tur:'grup'})}});
 $('cp').addEventListener('click',async()=>{const t=$('rep').value;let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){}if(!ok){$('rep').focus();$('rep').select()}$('cpm').textContent=ok?'Kopyalandı. Şimdi mesaja yapıştırabilirsin.':'Metin seçildi, kopyalayıp gönderebilirsin.'});
 addEventListener('pointerdown',act,true);addEventListener('keydown',act,true);
 $('next').addEventListener('click',()=>newGame(S.li));
@@ -322,6 +351,7 @@ $('next2').addEventListener('click',()=>newGame(S.li));
 const ro=new ResizeObserver(()=>S&&sizeCells());ro.observe(bd);
 
 const boot=d=>{
+  if(store.lastOpen!==today()){store.lastOpen=today();day();save();send({tur:'açılış'})}else flush();
   if(d&&d.S&&d.S.grid){S=d.S;render();return}
   let li=0;try{li=+(localStorage.getItem('kelimeavi.lv')||0)||0}catch(e){}
   newGame(Math.min(li,LV.length-1));
